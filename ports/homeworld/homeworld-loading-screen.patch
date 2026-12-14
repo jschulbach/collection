@@ -1,0 +1,17 @@
+diff --git a/src/Game/HorseRace.c b/src/Game/HorseRace.c
+index b0b150f6..e09d4462 100644
+--- a/src/Game/HorseRace.c
++++ b/src/Game/HorseRace.c
+@@ -1387,7 +1387,11 @@ void horseRaceRender(void)
+     // then just draw the progress bars.
+     if(hrBackgroundDirty && hrBackgroundInitFrame)
+     {
+-        if (hrBackgroundDirty > 0)
++        // Down to 1, not 0: the background and every region are drawn each frame. Drawing only
++        // the progress bars over what the earlier frames left needs every buffer to keep its
++        // picture; on the MiSTer (Pinedra) the background flashed black and the bars' boxes,
++        // drawn again and again over themselves, went black. A whole frame costs little.
++        if (hrBackgroundDirty > 1)
+         {
+             hrBackgroundDirty--;
+         }

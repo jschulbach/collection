@@ -1,0 +1,387 @@
+diff --git a/src/SDL/gamepad.c b/src/SDL/gamepad.c
+new file mode 100644
+index 00000000..0748b241
+--- /dev/null
++++ b/src/SDL/gamepad.c
+@@ -0,0 +1,314 @@
++// =============================================================================
++//  gamepad.c
++//  Game controller support, written for the MiSTer (Pinedra), works with any
++//  SDL game controller. The pad stands in for the mouse and a few hotkeys:
++//
++//    left stick   cursor                 A       left click (hold to drag)
++//    right stick  turn the camera        B       right click (orders menu)
++//    L2 / R2      zoom out / in          X       M  move
++//    d-pad up     B  build manager       Y       F  focus on selection
++//    d-pad down   L  launch manager      L1      Space  sensors manager
++//    d-pad left   R  research manager    R1      Shift, held (move orders: up and down)
++//    d-pad right  D  dock                Back    Caps Lock  tactical overlay
++//    L3           Home  mothership       Start   Escape  menu / cancel
++//    R3           E  select all visible
++//
++//  Clicks and keys go in as ordinary SDL events, so they take the same paths
++//  as the real mouse and keyboard. Set HW_PAD=0 to turn this off.
++// =============================================================================
++
++#include "gamepad.h"
++
++#include <math.h>
++#include <stdlib.h>
++
++#include <SDL2/SDL.h>
++
++#include "Camera.h"
++#include "Debug.h"
++#include "Demo.h"
++#include "main.h"
++#include "mouse.h"
++
++#define PAD_MAX            8
++#define PAD_DEADZONE       0.20f
++#define PAD_RESCAN_MS      1000
++#define PAD_CURSOR_SECS    1.2f     // full tilt crosses the screen's width in this time
++#define PAD_TURN_RATE      2.0f     // radians a second at full tilt, around
++#define PAD_TILT_RATE      1.2f     // radians a second at full tilt, up and down
++#define PAD_ZOOM_RATE      2.5f     // zoom factor a second, trigger fully in
++
++// what cameraControl (Camera.c) does with one unit of camJoy*
++#define CAM_JOY_ROT_PER_UNIT   (0.15f / SWORD_Max)
++#define CAM_JOY_ZOOM_PER_UNIT  (0.2f / SWORD_Max)
++
++typedef struct
++{
++    SDL_GameControllerButton button;
++    Uint8 mouseButton;          // 0, or SDL_BUTTON_LEFT / SDL_BUTTON_RIGHT
++    SDL_Scancode key;           // used when mouseButton is 0
++} padBinding;
++
++static const padBinding padBindings[] =
++{
++    { SDL_CONTROLLER_BUTTON_A,             SDL_BUTTON_LEFT,  SDL_SCANCODE_UNKNOWN },
++    { SDL_CONTROLLER_BUTTON_B,             SDL_BUTTON_RIGHT, SDL_SCANCODE_UNKNOWN },
++    { SDL_CONTROLLER_BUTTON_X,             0, SDL_SCANCODE_M },
++    { SDL_CONTROLLER_BUTTON_Y,             0, SDL_SCANCODE_F },
++    { SDL_CONTROLLER_BUTTON_LEFTSHOULDER,  0, SDL_SCANCODE_SPACE },
++    { SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, 0, SDL_SCANCODE_LSHIFT },
++    { SDL_CONTROLLER_BUTTON_DPAD_UP,       0, SDL_SCANCODE_B },
++    { SDL_CONTROLLER_BUTTON_DPAD_DOWN,     0, SDL_SCANCODE_L },
++    { SDL_CONTROLLER_BUTTON_DPAD_LEFT,     0, SDL_SCANCODE_R },
++    { SDL_CONTROLLER_BUTTON_DPAD_RIGHT,    0, SDL_SCANCODE_D },
++    { SDL_CONTROLLER_BUTTON_BACK,          0, SDL_SCANCODE_CAPSLOCK },
++    { SDL_CONTROLLER_BUTTON_START,         0, SDL_SCANCODE_ESCAPE },
++    { SDL_CONTROLLER_BUTTON_LEFTSTICK,     0, SDL_SCANCODE_HOME },
++    { SDL_CONTROLLER_BUTTON_RIGHTSTICK,    0, SDL_SCANCODE_E },
++};
++#define PAD_BINDINGS ((int)(sizeof(padBindings) / sizeof(padBindings[0])))
++
++static int padState = 0;        // 0 not started, 1 running, -1 off
++static SDL_GameController *pads[PAD_MAX];
++static Uint8 padHeld[PAD_BINDINGS];
++static Uint32 padLastTicks, padLastScan;
++static float padCursorX, padCursorY;    // fractions of a pixel carried over
++
++static void padScan(void)
++{
++    int i, j;
++
++    for (i = 0; i < PAD_MAX; i++)
++    {
++        if (pads[i] != NULL && !SDL_GameControllerGetAttached(pads[i]))
++        {
++            SDL_GameControllerClose(pads[i]);
++            pads[i] = NULL;
++        }
++    }
++    for (i = 0; i < SDL_NumJoysticks(); i++)
++    {
++        SDL_GameController *pad;
++        bool32 open = FALSE;
++
++        if (!SDL_IsGameController(i))
++        {
++            continue;
++        }
++        pad = SDL_GameControllerOpen(i);    // already open: the same handle, one more reference
++        if (pad == NULL)
++        {
++            continue;
++        }
++        for (j = 0; j < PAD_MAX; j++)
++        {
++            if (pads[j] == pad)
++            {
++                open = TRUE;
++            }
++        }
++        if (open)
++        {
++            SDL_GameControllerClose(pad);
++            continue;
++        }
++        for (j = 0; j < PAD_MAX && pads[j] != NULL; j++)
++            ;
++        if (j == PAD_MAX)
++        {
++            SDL_GameControllerClose(pad);
++            break;
++        }
++        pads[j] = pad;
++        dbgMessagef("Gamepad: %s", SDL_GameControllerName(pad));
++    }
++}
++
++static bool32 padStart(void)
++{
++    const char *env = getenv("HW_PAD");
++
++    if (env != NULL && atoi(env) == 0)
++    {
++        return FALSE;
++    }
++    if (!SDL_WasInit(SDL_INIT_GAMECONTROLLER) && SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER) != 0)
++    {
++        dbgMessagef("Gamepad: no game controller support (%s)", SDL_GetError());
++        return FALSE;
++    }
++    padLastTicks = padLastScan = SDL_GetTicks();
++    padScan();
++    return TRUE;
++}
++
++// stick or trigger position, past the dead zone, squared for finer control near the middle: -1 to 1
++static float padAxis(SDL_GameControllerAxis axis)
++{
++    float sum = 0.0f, v;
++    int i;
++
++    for (i = 0; i < PAD_MAX; i++)
++    {
++        if (pads[i] != NULL)
++        {
++            sum += SDL_GameControllerGetAxis(pads[i], axis) / 32767.0f;
++        }
++    }
++    v = fabsf(sum);
++    if (v <= PAD_DEADZONE)
++    {
++        return 0.0f;
++    }
++    v = (v - PAD_DEADZONE) / (1.0f - PAD_DEADZONE);
++    if (v > 1.0f)
++    {
++        v = 1.0f;
++    }
++    v *= v;
++    return sum < 0.0f ? -v : v;
++}
++
++static bool32 padButton(SDL_GameControllerButton button)
++{
++    int i;
++
++    for (i = 0; i < PAD_MAX; i++)
++    {
++        if (pads[i] != NULL && SDL_GameControllerGetButton(pads[i], button))
++        {
++            return TRUE;
++        }
++    }
++    return FALSE;
++}
++
++static void padPushButton(const padBinding *b, bool32 down)
++{
++    SDL_Event e;
++
++    SDL_zero(e);
++    if (b->mouseButton != 0)
++    {
++        e.type = down ? SDL_MOUSEBUTTONDOWN : SDL_MOUSEBUTTONUP;
++        e.button.timestamp = SDL_GetTicks();
++        e.button.button = b->mouseButton;
++        e.button.state = down ? SDL_PRESSED : SDL_RELEASED;
++        e.button.clicks = 1;
++        e.button.x = mouseCursorXPosition * MAIN_WindowWidthActual / MAIN_WindowWidth;
++        e.button.y = mouseCursorYPosition * MAIN_WindowHeightActual / MAIN_WindowHeight;
++    }
++    else
++    {
++        e.type = down ? SDL_KEYDOWN : SDL_KEYUP;
++        e.key.timestamp = SDL_GetTicks();
++        e.key.state = down ? SDL_PRESSED : SDL_RELEASED;
++        e.key.keysym.scancode = b->key;
++        e.key.keysym.sym = SDL_GetKeyFromScancode(b->key);
++    }
++    SDL_PushEvent(&e);
++}
++
++static sword padAddCamJoy(sword current, float add)
++{
++    float v = (float)current + add;
++
++    if (v > SWORD_Max)
++    {
++        v = SWORD_Max;
++    }
++    if (v < -SWORD_Max)
++    {
++        v = -SWORD_Max;
++    }
++    return (sword)v;
++}
++
++void padUpdate(void)
++{
++    Uint32 now;
++    float dt, x, y;
++    int i;
++
++    if (padState == 0)
++    {
++        padState = padStart() ? 1 : -1;
++    }
++    if (padState < 0)
++    {
++        return;
++    }
++
++    now = SDL_GetTicks();
++    if (now - padLastScan >= PAD_RESCAN_MS)
++    {
++        padLastScan = now;
++        padScan();
++    }
++    dt = (now - padLastTicks) / 1000.0f;
++    padLastTicks = now;
++    if (dt > 0.1f)
++    {
++        dt = 0.1f;      // after a stall, don't jump
++    }
++
++    // buttons: an event on each change
++    for (i = 0; i < PAD_BINDINGS; i++)
++    {
++        bool32 held = padButton(padBindings[i].button);
++
++        if (held != (bool32)padHeld[i])
++        {
++            padHeld[i] = (Uint8)held;
++            if (!mouseDisabled || padBindings[i].mouseButton == 0)
++            {
++                padPushButton(&padBindings[i], held);
++            }
++        }
++    }
++
++    // left stick: the cursor
++    x = padAxis(SDL_CONTROLLER_AXIS_LEFTX);
++    y = padAxis(SDL_CONTROLLER_AXIS_LEFTY);
++    if ((x != 0.0f || y != 0.0f) && !mouseDisabled && !demDemoPlaying)
++    {
++        float speed = MAIN_WindowWidth / PAD_CURSOR_SECS;
++        sdword nx, ny;
++
++        padCursorX += x * speed * dt;
++        padCursorY += y * speed * dt;
++        nx = mouseCursorXPosition + (sdword)padCursorX;
++        ny = mouseCursorYPosition + (sdword)padCursorY;
++        padCursorX -= (sdword)padCursorX;
++        padCursorY -= (sdword)padCursorY;
++        nx = nx < 0 ? 0 : (nx >= MAIN_WindowWidth ? MAIN_WindowWidth - 1 : nx);
++        ny = ny < 0 ? 0 : (ny >= MAIN_WindowHeight ? MAIN_WindowHeight - 1 : ny);
++        if (nx != mouseCursorXPosition || ny != mouseCursorYPosition)
++        {
++            mousePositionSet(nx, ny);
++        }
++    }
++
++    // right stick and triggers: the camera, through the joystick inputs cameraControl reads
++    x = padAxis(SDL_CONTROLLER_AXIS_RIGHTX);
++    y = padAxis(SDL_CONTROLLER_AXIS_RIGHTY);
++    if (x != 0.0f)
++    {
++        camJoyRightAscension = padAddCamJoy(camJoyRightAscension, -x * PAD_TURN_RATE * dt / CAM_JOY_ROT_PER_UNIT);
++    }
++    if (y != 0.0f)
++    {
++        camJoyDeclination = padAddCamJoy(camJoyDeclination, y * PAD_TILT_RATE * dt / CAM_JOY_ROT_PER_UNIT);
++    }
++    x = padAxis(SDL_CONTROLLER_AXIS_TRIGGERLEFT) - padAxis(SDL_CONTROLLER_AXIS_TRIGGERRIGHT);
++    if (x != 0.0f)
++    {
++        float factor = powf(PAD_ZOOM_RATE, x * dt) - 1.0f;     // > 0 zooms out
++        camJoyZoom = padAddCamJoy(camJoyZoom, factor / CAM_JOY_ZOOM_PER_UNIT);
++    }
++}
++
++int padOwnsJoystickEvent(const SDL_Event *event)
++{
++    return padState > 0 && SDL_GameControllerFromInstanceID(event->jaxis.which) != NULL;
++}
+diff --git a/src/SDL/gamepad.h b/src/SDL/gamepad.h
+new file mode 100644
+index 00000000..f2a2f807
+--- /dev/null
++++ b/src/SDL/gamepad.h
+@@ -0,0 +1,17 @@
++// =============================================================================
++//  gamepad.h
++//  Game controller support: the pad drives the cursor, camera, clicks and hotkeys.
++// =============================================================================
++
++#ifndef ___GAMEPAD_H
++#define ___GAMEPAD_H
++
++#include <SDL2/SDL_events.h>
++
++// Call once per pass of the main loop, before its events are handled.
++void padUpdate(void);
++
++// TRUE if the joystick event comes from a game controller this module handles.
++int padOwnsJoystickEvent(const SDL_Event *event);
++
++#endif
+diff --git a/src/SDL/main.c b/src/SDL/main.c
+index 70c618d6..8b95be58 100644
+--- a/src/SDL/main.c
++++ b/src/SDL/main.c
+@@ -30,6 +30,7 @@
+ #include "FEReg.h"
+ #include "File.h"
+ #include "FontReg.h"
++#include "gamepad.h"
+ #include "Formation.h"
+ #include "glinc.h"
+ #include "Globals.h"
+@@ -1877,6 +1878,11 @@ void HandleEvent(SDL_Event const* pEvent) {
+             #define DEBUG_JOYSTICK_CAMERA            FALSE
+             #define JOYSTICK_SENSITIVITY_THRESHOLD  (10 * SWORD_Max / 100)
+ 
++            if (padOwnsJoystickEvent(pEvent))
++            {
++                break;                      // a game controller: gamepad.c reads it
++            }
++
+             if (pEvent->jaxis.value > -JOYSTICK_SENSITIVITY_THRESHOLD
+             &&  pEvent->jaxis.value <  JOYSTICK_SENSITIVITY_THRESHOLD)
+             {
+@@ -2294,6 +2300,7 @@ int main (int argc, char* argv[])
+             SDL_Delay(0);
+ 
+             SDL_Event event;
++            padUpdate();                // gamepad: cursor and camera, clicks and keys as events
+             while (SDL_PollEvent(&event)) {
+                 HandleEvent(&event);
+ 
+diff --git a/src/SDL/meson.build b/src/SDL/meson.build
+index ce855cf6..a6f4d722 100644
+--- a/src/SDL/meson.build
++++ b/src/SDL/meson.build
+@@ -9,6 +9,7 @@ src_sdl = files(
+     'main.c',
+     'mainrgn.c',
+     'mixfft.c',
++    'gamepad.c',
+     'mouse.c',
+     'prim2d.c',
+     'prim3d.c',

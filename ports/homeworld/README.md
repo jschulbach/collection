@@ -1,0 +1,57 @@
+# Homeworld
+
+Relic Entertainment's real-time strategy game of 1999, through
+[Gardens of Kadesh](https://gitlab.com/gardens-of-kadesh/gardens-of-kadesh), the HomeworldSDL fork of
+Relic's released source, drawing with the Pinedra GPU.
+
+## The game's data
+
+Your own copy of the English game, patched to version 1.05. The port needs four files of it, in the
+game's data folder (`/media/fat/games/pinedra/homeworld` unless Pinedra Collection moved it); their
+names in any case:
+
+| File | What it is |
+|---|---|
+| `Homeworld.big` | the game's data |
+| `Update.big` | the 1.05 patch's data |
+| `HW_Comp.vce` | speech |
+| `HW_Music.wxd` | music |
+
+Tested with the Sold Out reissue's CD, installed on a PC and patched to 1.05; Gardens of Kadesh's
+documentation lists the files' checksums. Other releases (other languages, the Homeworld Remastered
+Collection's classic game) are not tested.
+
+## Playing
+
+- Keyboard and mouse, or the gamepad, or both. The gamepad: left stick the cursor, right stick the
+  camera, L2/R2 zoom out/in, A left click (held: a selection box), B right click, X move (M), Y focus
+  (F), L1 the sensors manager (Space), R1 Shift held (a move order up and down), the d-pad build, launch,
+  research and dock (B, L, R, D), Select the tactical overlay (Caps Lock), Start the menu (Escape), L3
+  the mothership (Home), R3 select all visible (E).
+- The size: Pinedra Collection's, the largest of the game's 640 x 480, 800 x 600 and 1024 x 768 that
+  fits; the game's video menu offers those three for one session.
+- The game runs with `/vanilla`, the original's 16 simulation updates a second.
+- Settings, saved games and screenshots: `settings/` in the game's data folder.
+- No cutscenes (the engine's movies need FFmpeg, not built).
+
+## Measured
+
+On a DE10-Nano at 1000 MHz, 640 x 480, with the patches: 60 frames a second in a battle of up to 67
+ships, the driver's time a frame 13.8 ms over the session. Before the ship-arrays patch the same board
+held 49 with 50 to 75 ships; larger battles, and 800 MHz since that patch, are not measured. The
+800 x 600 and 1024 x 768 sizes slow the first mission's scripted opening to about 30.
+
+## The folder
+
+| File | What it is |
+|---|---|
+| `build.sh` | the recipe: Gardens of Kadesh at commit `0b843e9a`, the patches, meson and ninja from source, the build in the pinedra-arm container |
+| `armhf.ini` | meson's cross file for the MiSTer's ARM and the runtime |
+| `homeworld-*.patch` | our changes to Gardens of Kadesh, one concern each (`build.sh` lists them), under its licence |
+| `run.sh` | the start script |
+
+## Licence
+
+Gardens of Kadesh is under the Relic End-User License Agreement (non-commercial use), with MIT on top for
+contributed code; the patches are under the same terms. The build copies `COPYING.REULA`, `COPYING.MIT`
+and `THIRD_PARTY_NOTICES.md` next to the program.

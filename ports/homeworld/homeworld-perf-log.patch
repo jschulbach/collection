@@ -1,0 +1,86 @@
+diff --git a/src/SDL/render.c b/src/SDL/render.c
+index 2438048b..d497689a 100644
+--- a/src/SDL/render.c
++++ b/src/SDL/render.c
+@@ -4624,6 +4624,75 @@ void rndClear(void)
+     }
+ }
+ 
++/*-----------------------------------------------------------------------------
++    Name        : rndPerfLogFrame
++    Description : With HW_PERF_LOG set (to the interval in seconds, or any
++                  other value for 5 s), print a line every interval to stdout:
++                  frame rate, average and worst frame time, frames over 20 ms,
++                  and how much is in the universe (ships, bullets, missiles,
++                  effects) and its update rate. For measuring on slow machines
++                  such as the MiSTer, where the frame rate depends on the
++                  battle's size.
++    Inputs      :
++    Outputs     :
++    Return      :
++----------------------------------------------------------------------------*/
++static void rndPerfLogFrame(void)
++{
++    static sdword interval = -1;    // seconds; 0: off
++    static Uint64 freq, start, last, worst;
++    static udword frames, slow, startUpdates;
++    Uint64 now;
++
++    if (interval < 0)
++    {
++        const char *env = getenv("HW_PERF_LOG");
++        interval = 0;
++        if (env != NULL && env[0] != '\0' && strcmp(env, "0") != 0)
++        {
++            interval = atoi(env) > 0 ? atoi(env) : 5;
++            freq = SDL_GetPerformanceFrequency();
++        }
++    }
++    if (interval == 0)
++    {
++        return;
++    }
++
++    now = SDL_GetPerformanceCounter();
++    if (start == 0)
++    {
++        start = last = now;
++        startUpdates = universe.univUpdateCounter;
++        return;
++    }
++    frames++;
++    if (now - last > worst)
++    {
++        worst = now - last;
++    }
++    if ((now - last) * 50 > freq)               // over 20 ms
++    {
++        slow++;
++    }
++    last = now;
++
++    if (now - start >= (Uint64)interval * freq)
++    {
++        double secs = (double)(now - start) / (double)freq;
++        printf("perf: %.1f fps, avg %.1f ms, worst %.1f ms, %u over 20 ms; "
++               "ships %u, bullets %u, missiles %u, effects %u; %.1f updates/s\n",
++               frames / secs, 1000.0 * secs / frames, 1000.0 * (double)worst / (double)freq, slow,
++               universe.ShipList.num, universe.BulletList.num, universe.MissileList.num,
++               universe.effectList.num, (universe.univUpdateCounter - startUpdates) / secs);
++        fflush(stdout);
++        start = now;
++        frames = slow = 0;
++        worst = 0;
++        startUpdates = universe.univUpdateCounter;
++    }
++}
++
+ /*-----------------------------------------------------------------------------
+     Name        : rndFlush
+     Description : flush the GL and swap buffers if necessary
+@@ -4640,4 +4709,5 @@ void rndFlush(void)
+ #else
+     SDL_GL_SwapWindow(sdlwindow);
+ #endif
++    rndPerfLogFrame();
+ }

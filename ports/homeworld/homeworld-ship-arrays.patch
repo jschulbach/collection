@@ -1,0 +1,267 @@
+diff --git a/src/Game/Mesh.c b/src/Game/Mesh.c
+index fed07b40..ebbfa718 100644
+--- a/src/Game/Mesh.c
++++ b/src/Game/Mesh.c
+@@ -1952,6 +1952,83 @@ void meshDisableVertexArrays(void)
+     Return      :
+     Assert      : lighting is enabled
+ ----------------------------------------------------------------------------*/
++/*
++ * meshObjectRenderLit's triangles go out as vertex arrays, one glDrawArrays a material run,
++ * instead of a glColor4f, glTexCoord2f and glArrayElement for every vertex: in big battles that
++ * was most of the GL calls a frame, each a command for the Pinedra driver's thread.
++ * Each run goes to a new place in the buffers (meshLitBase moves on, wrapping when full).
++ * Each material decides textured or not (meshPolyMode), so meshLitTextured is set again after
++ * every meshCurrentMaterial: set once a ship, it drew textured runs without their coordinates
++ * when the first material was untextured (ships dark, or blinking as the level of detail changed).
++ */
++#define MESH_LIT_MIN_VERTICES 32768
++static GLfloat *meshLitPos, *meshLitCol, *meshLitTex;
++static sdword meshLitCap, meshLitBase, meshLitN;
++static bool32 meshLitTextured;
++
++static void meshLitReserve(sdword nVertices)
++{
++    if (meshLitBase + nVertices > meshLitCap)
++    {
++        meshLitBase = 0;                                    //wrap: the last draw was far from 0
++    }
++    if (nVertices > meshLitCap)
++    {
++        meshLitCap = max(nVertices * 2, MESH_LIT_MIN_VERTICES);
++        meshLitPos = realloc(meshLitPos, sizeof(GLfloat) * 3 * meshLitCap);
++        meshLitCol = realloc(meshLitCol, sizeof(GLfloat) * 4 * meshLitCap);
++        meshLitTex = realloc(meshLitTex, sizeof(GLfloat) * 2 * meshLitCap);
++        dbgAssertOrIgnore(meshLitPos != NULL && meshLitCol != NULL && meshLitTex != NULL);
++    }
++}
++
++static void meshLitVertex(vertexentry *v, real32 colour[4], real32 s, real32 t)
++{
++    sdword i = meshLitBase + meshLitN;
++    GLfloat *p = meshLitPos + 3 * i, *c = meshLitCol + 4 * i, *tc = meshLitTex + 2 * i;
++
++    p[0] = v->x; p[1] = v->y; p[2] = v->z;
++    c[0] = colour[0]; c[1] = colour[1]; c[2] = colour[2]; c[3] = colour[3];
++    tc[0] = s; tc[1] = t;
++    meshLitN++;
++}
++
++static void meshLitFlush(void)
++{
++    GLfloat *pos, *col, *tex;
++
++    if (meshLitN == 0)
++    {
++        return;
++    }
++    pos = meshLitPos + 3 * meshLitBase;
++    col = meshLitCol + 4 * meshLitBase;
++    tex = meshLitTex + 2 * meshLitBase;
++    glVertexPointer(3, GL_FLOAT, 0, pos);
++    glColorPointer(4, GL_FLOAT, 0, col);
++    glEnableClientState(GL_VERTEX_ARRAY);
++    glEnableClientState(GL_COLOR_ARRAY);
++    if (meshLitTextured)
++    {
++        glTexCoordPointer(2, GL_FLOAT, 0, tex);
++        glEnableClientState(GL_TEXTURE_COORD_ARRAY);
++    }
++    glDrawArrays(GL_TRIANGLES, 0, meshLitN);
++    glDisableClientState(GL_COLOR_ARRAY);
++    if (meshLitTextured)
++    {
++        glDisableClientState(GL_TEXTURE_COORD_ARRAY);
++    }
++    // the colour and texture coordinate left current, as the glColor/glTexCoord calls did
++    glColor4fv(col + 4 * (meshLitN - 1));
++    if (meshLitTextured)
++    {
++        glTexCoord2f(tex[2 * (meshLitN - 1)], tex[2 * (meshLitN - 1) + 1]);
++    }
++    meshLitBase += meshLitN;                            //the next run goes after this one
++    meshLitN = 0;
++}
++
+ void meshObjectRenderLit(polygonobject *object, materialentry *materials, sdword iColorScheme)
+ {
+ #ifdef __EMSCRIPTEN__
+@@ -1977,10 +2054,13 @@ void meshObjectRenderLit(polygonobject *object, materialentry *materials, sdword
+ 
+     meshEnableVertexArrays((void*)vertexList, 0, object->nVertices);
+ 
+-    glBegin(GL_TRIANGLES);                                  //prepare to draw triangles
++    meshLitReserve(object->nPolygons * 3);
++    meshLitN = 0;
++    meshLitTextured = (meshPolyMode == MPM_Texture || meshPolyMode == MPM_SmoothTexture);
+ 
+     for (iPoly = 0; iPoly < object->nPolygons; iPoly++)
+     {
++        real32 colour[4];
+ #if MESH_ANAL_CHECKING                                      //validate vertex indices
+         dbgAssertOrIgnore(polygon->iV0 < object->nVertices);
+         dbgAssertOrIgnore(polygon->iV1 < object->nVertices);
+@@ -1988,14 +2068,15 @@ void meshObjectRenderLit(polygonobject *object, materialentry *materials, sdword
+ #endif
+         if (polygon->iMaterial != currentMaterial)
+         {                                                   //if a new material
+-            glEnd();                                        //end current polygon run
++            meshLitFlush();                                 //draw the current run
+             currentMaterial = polygon->iMaterial;           //remember current material
+             meshCurrentMaterial(&materials[currentMaterial], iColorScheme);//set new material
++            //the material decides textured or not (meshPolyMode): the arrays the run needs
++            meshLitTextured = (meshPolyMode == MPM_Texture || meshPolyMode == MPM_SmoothTexture);
+             if (bFade)
+             {
+                 glEnable(GL_BLEND);
+             }
+-            glBegin(GL_TRIANGLES);                          //start new run
+ #if MESH_MATERIAL_STATS
+             nMaterialChanges++;                             //record material stats
+             iMaterialMax = max(currentMaterial, iMaterialMax);
+@@ -2007,11 +2088,11 @@ void meshObjectRenderLit(polygonobject *object, materialentry *materials, sdword
+             case MPM_Flat:
+                 dbgAssertOrIgnore(polygon->iFaceNormal != UWORD_Max);
+                 normal = &normalList[polygon->iFaceNormal];
+-                meshColour(normal); //shader
++                shColourGet0((vector*)normal, colour);
+ 
+-                glArrayElement(polygon->iV0);
+-                glArrayElement(polygon->iV1);
+-                glArrayElement(polygon->iV2);
++                meshLitVertex(&vertexList[polygon->iV0], colour, 0.0f, 0.0f);
++                meshLitVertex(&vertexList[polygon->iV1], colour, 0.0f, 0.0f);
++                meshLitVertex(&vertexList[polygon->iV2], colour, 0.0f, 0.0f);
+ #if RND_POLY_STATS
+                 rndNumberPolys++;
+ #endif //RND_POLY_STATS
+@@ -2019,16 +2100,11 @@ void meshObjectRenderLit(polygonobject *object, materialentry *materials, sdword
+             case MPM_Texture:
+                 dbgAssertOrIgnore(polygon->iFaceNormal != UWORD_Max);
+                 normal = &normalList[polygon->iFaceNormal];
+-                meshColour(normal); //shader
++                shColourGet0((vector*)normal, colour);
+ 
+-                glTexCoord2f(polygon->s0, polygon->t0);
+-                glArrayElement(polygon->iV0);
+-
+-                glTexCoord2f(polygon->s1, polygon->t1);
+-                glArrayElement(polygon->iV1);
+-
+-                glTexCoord2f(polygon->s2, polygon->t2);
+-                glArrayElement(polygon->iV2);
++                meshLitVertex(&vertexList[polygon->iV0], colour, polygon->s0, polygon->t0);
++                meshLitVertex(&vertexList[polygon->iV1], colour, polygon->s1, polygon->t1);
++                meshLitVertex(&vertexList[polygon->iV2], colour, polygon->s2, polygon->t2);
+ #if RND_POLY_STATS
+                 rndNumberPolys++;
+                 rndNumberTextured++;
+@@ -2037,18 +2113,18 @@ void meshObjectRenderLit(polygonobject *object, materialentry *materials, sdword
+             case MPM_Smooth:
+                 dbgAssertOrIgnore(vertexList[polygon->iV0].iVertexNormal != UWORD_Max);
+                 normal = &normalList[vertexList[polygon->iV0].iVertexNormal];
+-                meshColour(normal); //shader
+-                glArrayElement(polygon->iV0);
++                shColourGet0((vector*)normal, colour);
++                meshLitVertex(&vertexList[polygon->iV0], colour, 0.0f, 0.0f);
+ 
+                 dbgAssertOrIgnore(vertexList[polygon->iV1].iVertexNormal != UWORD_Max);
+                 normal = &normalList[vertexList[polygon->iV1].iVertexNormal];
+-                meshColour(normal); //shader
+-                glArrayElement(polygon->iV1);
++                shColourGet0((vector*)normal, colour);
++                meshLitVertex(&vertexList[polygon->iV1], colour, 0.0f, 0.0f);
+ 
+                 dbgAssertOrIgnore(vertexList[polygon->iV2].iVertexNormal != UWORD_Max);
+                 normal = &normalList[vertexList[polygon->iV2].iVertexNormal];
+-                meshColour(normal); //shader
+-                glArrayElement(polygon->iV2);
++                shColourGet0((vector*)normal, colour);
++                meshLitVertex(&vertexList[polygon->iV2], colour, 0.0f, 0.0f);
+ #if RND_POLY_STATS
+                 rndNumberPolys++;
+                 rndNumberSmoothed++;
+@@ -2057,21 +2133,18 @@ void meshObjectRenderLit(polygonobject *object, materialentry *materials, sdword
+             case MPM_SmoothTexture:
+                 dbgAssertOrIgnore(vertexList[polygon->iV0].iVertexNormal != UWORD_Max);
+                 normal = &normalList[vertexList[polygon->iV0].iVertexNormal];
+-                meshColour(normal); //shader
+-                glTexCoord2f(polygon->s0, polygon->t0);
+-                glArrayElement(polygon->iV0);
++                shColourGet0((vector*)normal, colour);
++                meshLitVertex(&vertexList[polygon->iV0], colour, polygon->s0, polygon->t0);
+ 
+                 dbgAssertOrIgnore(vertexList[polygon->iV1].iVertexNormal != UWORD_Max);
+                 normal = &normalList[vertexList[polygon->iV1].iVertexNormal];
+-                meshColour(normal); //shader
+-                glTexCoord2f(polygon->s1, polygon->t1);
+-                glArrayElement(polygon->iV1);
++                shColourGet0((vector*)normal, colour);
++                meshLitVertex(&vertexList[polygon->iV1], colour, polygon->s1, polygon->t1);
+ 
+                 dbgAssertOrIgnore(vertexList[polygon->iV2].iVertexNormal != UWORD_Max);
+                 normal = &normalList[vertexList[polygon->iV2].iVertexNormal];
+-                meshColour(normal); //shader
+-                glTexCoord2f(polygon->s2, polygon->t2);
+-                glArrayElement(polygon->iV2);
++                shColourGet0((vector*)normal, colour);
++                meshLitVertex(&vertexList[polygon->iV2], colour, polygon->s2, polygon->t2);
+ #if MESH_SURFACE_NAME_DEBUG
+                 if (gTestTexture)
+                 {
+@@ -2094,7 +2167,7 @@ void meshObjectRenderLit(polygonobject *object, materialentry *materials, sdword
+         }
+         polygon++;
+     }
+-    glEnd();                                            //done drawing these triangles
++    meshLitFlush();                                     //draw the last run
+ 
+     meshDisableVertexArrays();
+ 
+diff --git a/src/Game/Shader.c b/src/Game/Shader.c
+index a551944c..0c745dc4 100644
+--- a/src/Game/Shader.c
++++ b/src/Game/Shader.c
+@@ -679,6 +679,15 @@ void shShadeBuffer(sdword nVertices, hvector* source)
+ }
+ 
+ void shColourSet0(vector* norm)
++{
++    real32 colour[4];
++
++    shColourGet0(norm, colour);
++    glColor4f(colour[0], colour[1], colour[2], colour[3]);
++}
++
++// shColourSet0's colour, into colour[] instead of GL's current colour (for vertex arrays)
++void shColourGet0(vector* norm, real32 colour[4])
+ {
+     udword l;
+     real32 sumR, sumG, sumB;
+@@ -727,10 +736,10 @@ void shColourSet0(vector* norm)
+         sumB += t * shDockScalarBlue;
+     }
+ 
+-    glColor4f(MIN2(sumR, 1.f),
+-              MIN2(sumG, 1.f),
+-              MIN2(sumB, 1.f),
+-              shBaseAlpha);
++    colour[0] = MIN2(sumR, 1.f);
++    colour[1] = MIN2(sumG, 1.f);
++    colour[2] = MIN2(sumB, 1.f);
++    colour[3] = shBaseAlpha;
+ }
+ 
+ real32 gl_pow(real32 a, real32 b)
+diff --git a/src/Game/Shader.h b/src/Game/Shader.h
+index 7afe7847..d0d216f6 100644
+--- a/src/Game/Shader.h
++++ b/src/Game/Shader.h
+@@ -39,6 +39,7 @@ void shSpecularColour(sdword specInd, sdword side, vector* vobj, vector* norm,
+ void shColour(sdword side, vector* norm, ubyte* color, real32* minv);
+ void shColourSet(sdword side, vector* norm, real32* minv);
+ void shColourSet0(vector* norm);
++void shColourGet0(vector* norm, real32 colour[4]);
+ void shInvertMatrix(real32* out, real32 const* m);
+ void shSetExponent(sdword index, real32 exponent);
+ void shSetLightPosition(sdword index, real32* position, real32* m);

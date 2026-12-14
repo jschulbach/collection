@@ -1,0 +1,104 @@
+diff --git a/src/Game/Particle.c b/src/Game/Particle.c
+index 5cd91778..edfe57fd 100644
+--- a/src/Game/Particle.c
++++ b/src/Game/Particle.c
+@@ -16,6 +16,7 @@
+ #include <math.h>
+ #include <float.h>
+ #include "glinc.h"
++#include <SDL2/SDL_video.h>   // SDL_GL_GetProcAddress
+ #include "Types.h"
+ #include "Vector.h"
+ #include "Randy.h"
+@@ -613,6 +614,69 @@ void partSaturateAdd(real32* out, real32* add, real32* base)
+     }
+ }
+ 
++#if !defined(HW_ENABLE_GLES) && !defined(__EMSCRIPTEN__)
++/*-----------------------------------------------------------------------------
++    Name        : partReadTextureRGBA
++    Description : Read a texture's level 0 back as RGBA bytes through an
++                  EXT_framebuffer_object attachment and glReadPixels.
++                  glGetTexImage is not on every driver: on OpenGL 1.x drivers
++                  such as Pinedra (MiSTer) it is a stub that writes nothing.
++    Inputs      : handle - GL texture name, width/height - its size
++    Outputs     : data - 4*width*height bytes
++    Return      : TRUE if read; FALSE if the driver has no EXT FBOs or the
++                  attachment is not complete (use glGetTexImage then)
++----------------------------------------------------------------------------*/
++static bool32 partReadTextureRGBA(GLuint handle, sdword width, sdword height, ubyte* data)
++{
++    static bool32 looked = FALSE;
++    static PFNGLGENFRAMEBUFFERSEXTPROC genFramebuffers = NULL;
++    static PFNGLBINDFRAMEBUFFEREXTPROC bindFramebuffer = NULL;
++    static PFNGLFRAMEBUFFERTEXTURE2DEXTPROC framebufferTexture2D = NULL;
++    static PFNGLCHECKFRAMEBUFFERSTATUSEXTPROC checkFramebufferStatus = NULL;
++    static PFNGLDELETEFRAMEBUFFERSEXTPROC deleteFramebuffers = NULL;
++    GLuint fbo;
++    GLenum status;
++
++    if (!looked)
++    {
++        looked = TRUE;
++        if (glCheckExtension("GL_EXT_framebuffer_object"))
++        {
++#if defined(__GNUC__) || defined(__clang__)
++#pragma GCC diagnostic push
++#pragma GCC diagnostic ignored "-Wpedantic"
++#endif
++            genFramebuffers = SDL_GL_GetProcAddress("glGenFramebuffersEXT");
++            bindFramebuffer = SDL_GL_GetProcAddress("glBindFramebufferEXT");
++            framebufferTexture2D = SDL_GL_GetProcAddress("glFramebufferTexture2DEXT");
++            checkFramebufferStatus = SDL_GL_GetProcAddress("glCheckFramebufferStatusEXT");
++            deleteFramebuffers = SDL_GL_GetProcAddress("glDeleteFramebuffersEXT");
++#if defined(__GNUC__) || defined(__clang__)
++#pragma GCC diagnostic pop
++#endif
++        }
++    }
++    if (!genFramebuffers || !bindFramebuffer || !framebufferTexture2D
++        || !checkFramebufferStatus || !deleteFramebuffers)
++    {
++        return FALSE;
++    }
++
++    genFramebuffers(1, &fbo);
++    bindFramebuffer(GL_FRAMEBUFFER_EXT, fbo);
++    framebufferTexture2D(GL_FRAMEBUFFER_EXT, GL_COLOR_ATTACHMENT0_EXT, GL_TEXTURE_2D, handle, 0);
++    status = checkFramebufferStatus(GL_FRAMEBUFFER_EXT);
++    if (status == GL_FRAMEBUFFER_COMPLETE_EXT)
++    {
++        glPixelStorei(GL_PACK_ALIGNMENT, 4);
++        glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, data);
++    }
++    bindFramebuffer(GL_FRAMEBUFFER_EXT, 0);     // the game draws only to the window
++    deleteFramebuffers(1, &fbo);
++    return status == GL_FRAMEBUFFER_COMPLETE_EXT;
++}
++#endif
++
+ void partBindAlternate(trhandle tex)
+ {
+     sdword i;
+@@ -653,7 +717,20 @@ void partBindAlternate(trhandle tex)
+     data = (ubyte*)memAlloc(4*reg->scaledWidth*reg->scaledHeight, "temp part alternate", Pyrophoric);
+ 
+ #ifndef __EMSCRIPTEN__
+-    glGetTexImage(GL_TEXTURE_2D, 0, GL_RGBA, GL_UNSIGNED_BYTE, data);
++    {
++        static bool32 told = FALSE;
++        bool32 viaFbo = partReadTextureRGBA(reg->handle, reg->scaledWidth, reg->scaledHeight, data);
++        if (!viaFbo)
++        {
++            glGetTexImage(GL_TEXTURE_2D, 0, GL_RGBA, GL_UNSIGNED_BYTE, data);
++        }
++        if (!told)
++        {
++            told = TRUE;
++            dbgMessagef("Particle alternates: textures read back with %s",
++                        viaFbo ? "an EXT framebuffer object" : "glGetTexImage");
++        }
++    }
+ #else
+     // webgl does not support glgetteximage so we have to use read pixels via framebuffer attachements
+     GLuint fbo;

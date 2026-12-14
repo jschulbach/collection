@@ -1,0 +1,203 @@
+diff --git a/meson.build b/meson.build
+index 20f8626e..b918a406 100644
+--- a/meson.build
++++ b/meson.build
+@@ -196,10 +196,17 @@ elif host_machine.cpu_family() in ['aarch64']
+ endif
+ 
+ if host_machine.system() == 'linux'
+-	base_deps += [dependency(
++	# X11 is only used to restore the caps/num/scroll lock keys. Builds for
++	# SDL video drivers that aren't X11 (Pinedra, KMSDRM) can turn it off.
++	dep_x11 = dependency(
+ 		'x11',
+-		not_found_message: 'X11 development files are required. On Debian/Ubuntu, install libx11-dev. See Linux/BUILD.md for other platforms.'
+-	)]
++		required: get_option('x11'),
++		not_found_message: 'X11 development files were not found. On Debian/Ubuntu, install libx11-dev, or configure with -Dx11=disabled. See Linux/BUILD.md for other platforms.'
++	)
++	if dep_x11.found()
++		base_deps += [dep_x11]
++		c_base_args += ['-DHW_USE_X11']
++	endif
+ 	c_base_args += ['-D_LINUX_FIX_ME', '-D_GNU_SOURCE']
+ elif host_machine.system() == 'darwin'
+ 	base_deps += [dependency(
+diff --git a/meson_options.txt b/meson_options.txt
+index fef975e0..7688fd23 100644
+--- a/meson_options.txt
++++ b/meson_options.txt
+@@ -25,3 +25,10 @@ option(
+ 	type: 'boolean',
+ 	value: true,
+ )
++
++option(
++	'x11',
++	description: 'Linux only: link Xlib to restore the caps/num/scroll lock keys. "auto" uses it when found; disable it for SDL video drivers that are not X11 (e.g. Pinedra on MiSTer).',
++	type: 'feature',
++	value: 'auto',
++)
+diff --git a/src/SDL/utility.c b/src/SDL/utility.c
+index 765a6dba..9725650e 100644
+--- a/src/SDL/utility.c
++++ b/src/SDL/utility.c
+@@ -114,8 +114,17 @@
+ #else
+     #include <sys/mman.h>
+     #include <unistd.h>
+-    #include <X11/Xlib.h>
+-    #include <X11/keysym.h>
++    #ifdef HW_USE_X11
++        #include <X11/Xlib.h>
++        #include <X11/keysym.h>
++    #endif
++#endif
++
++/* Restoring the lock keys sends synthetic key events through Xlib. Only
++   compiled when the build found X11 (meson option "x11"), and only run when
++   SDL's window really is an X11 window (not Wayland, KMSDRM, Pinedra...). */
++#if defined(HW_USE_X11) && !defined(_WIN32) && !defined(_MACOSX) && !defined(__EMSCRIPTEN__)
++    #define UTY_X11_LOCK_KEYS
+ #endif
+ 
+ #ifdef _MSC_VER
+@@ -4913,23 +4922,28 @@ void utyToggleKeyStatesRestore(void)
+ {
+     SDL_Keymod target = 0;
+     const Uint8* state = SDL_GetKeyboardState(NULL);
+-#if !defined(_WIN32) && !defined(_MACOSX) && !defined(__EMSCRIPTEN__)
++#ifdef UTY_X11_LOCK_KEYS
+     SDL_SysWMinfo info;
+     SDL_VERSION(&info.version);
+-    SDL_GetWindowWMInfo(sdlwindow,&info);
++    const bool32 isX11 = SDL_GetWindowWMInfo(sdlwindow,&info) == SDL_TRUE
++        && info.subsystem == SDL_SYSWM_X11;
+     XEvent xe;
+-    xe.xkey.display = info.info.x11.display;
+-    xe.xkey.window = info.info.x11.window;
+-    xe.xkey.root = RootWindow(info.info.x11.display,
+-        DefaultScreen(info.info.x11.display));
+-    xe.xkey.subwindow = None;
+-    xe.xkey.time = CurrentTime;
+-    xe.xkey.x = 1;
+-    xe.xkey.y = 1;
+-    xe.xkey.x_root = 1;
+-    xe.xkey.y_root = 1;
+-    xe.xkey.state = 0;
+-    xe.xkey.same_screen = TRUE;
++    memset(&xe, 0, sizeof(xe));
++    if (isX11)
++    {
++        xe.xkey.display = info.info.x11.display;
++        xe.xkey.window = info.info.x11.window;
++        xe.xkey.root = RootWindow(info.info.x11.display,
++            DefaultScreen(info.info.x11.display));
++        xe.xkey.subwindow = None;
++        xe.xkey.time = CurrentTime;
++        xe.xkey.x = 1;
++        xe.xkey.y = 1;
++        xe.xkey.x_root = 1;
++        xe.xkey.y_root = 1;
++        xe.xkey.state = 0;
++        xe.xkey.same_screen = TRUE;
++    }
+ #endif
+     if((utyCapsLockState && !(state[SDL_SCANCODE_NUMLOCKCLEAR] & 1)) || (!utyCapsLockState && (state[SDL_SCANCODE_CAPSLOCK] & 1)) )
+     {
+@@ -4939,18 +4953,21 @@ void utyToggleKeyStatesRestore(void)
+ 
+         // Simulate a key release
+         keybd_event( VK_CAPITAL, 0x45, KEYEVENTF_EXTENDEDKEY | KEYEVENTF_KEYUP, 0);
+-#elif !defined(_MACOSX) && !defined(__EMSCRIPTEN__)
+-        xe.xkey.keycode = XKeysymToKeycode(info.info.x11.display, XK_Caps_Lock);
++#elif defined(UTY_X11_LOCK_KEYS)
++        if (isX11)
++        {
++            xe.xkey.keycode = XKeysymToKeycode(info.info.x11.display, XK_Caps_Lock);
+ 
+-        // Simulate a key press
+-        xe.xkey.type = KeyPress;
+-        XSendEvent(info.info.x11.display, info.info.x11.window, TRUE,
+-            KeyPressMask, &xe);
++            // Simulate a key press
++            xe.xkey.type = KeyPress;
++            XSendEvent(info.info.x11.display, info.info.x11.window, TRUE,
++                KeyPressMask, &xe);
+ 
+-        // Simulate a key release
+-        xe.xkey.type = KeyRelease;
+-        XSendEvent(info.info.x11.display, info.info.x11.window, TRUE,
+-            KeyPressMask, &xe);
++            // Simulate a key release
++            xe.xkey.type = KeyRelease;
++            XSendEvent(info.info.x11.display, info.info.x11.window, TRUE,
++                KeyPressMask, &xe);
++        }
+ #endif
+         target |= KMOD_CAPS;
+     }
+@@ -4962,18 +4979,21 @@ void utyToggleKeyStatesRestore(void)
+ 
+         // Simulate a key release
+         keybd_event( VK_SCROLL, 0x45, KEYEVENTF_EXTENDEDKEY | KEYEVENTF_KEYUP, 0);
+-#elif !defined(_MACOSX) && !defined(__EMSCRIPTEN__)
+-        xe.xkey.keycode = XKeysymToKeycode(info.info.x11.display, XK_Scroll_Lock);
++#elif defined(UTY_X11_LOCK_KEYS)
++        if (isX11)
++        {
++            xe.xkey.keycode = XKeysymToKeycode(info.info.x11.display, XK_Scroll_Lock);
+ 
+-        // Simulate a key press
+-        xe.xkey.type = KeyPress;
+-        XSendEvent(info.info.x11.display, info.info.x11.window, TRUE,
+-            KeyPressMask, &xe);
++            // Simulate a key press
++            xe.xkey.type = KeyPress;
++            XSendEvent(info.info.x11.display, info.info.x11.window, TRUE,
++                KeyPressMask, &xe);
+ 
+-        // Simulate a key release
+-        xe.xkey.type = KeyRelease;
+-        XSendEvent(info.info.x11.display, info.info.x11.window, TRUE,
+-            KeyPressMask, &xe);
++            // Simulate a key release
++            xe.xkey.type = KeyRelease;
++            XSendEvent(info.info.x11.display, info.info.x11.window, TRUE,
++                KeyPressMask, &xe);
++        }
+ #endif
+     }
+     if((utyNumLockState && !(state[SDL_SCANCODE_NUMLOCKCLEAR] & 1)) || (!utyNumLockState && (state[SDL_SCANCODE_NUMLOCKCLEAR] & 1)) )
+@@ -4984,18 +5004,21 @@ void utyToggleKeyStatesRestore(void)
+ 
+         // Simulate a key release
+         keybd_event( VK_NUMLOCK, 0x45, KEYEVENTF_EXTENDEDKEY | KEYEVENTF_KEYUP, 0);
+-#elif !defined(_MACOSX) && !defined(__EMSCRIPTEN__)
+-        xe.xkey.keycode = XKeysymToKeycode(info.info.x11.display, XK_Num_Lock);
++#elif defined(UTY_X11_LOCK_KEYS)
++        if (isX11)
++        {
++            xe.xkey.keycode = XKeysymToKeycode(info.info.x11.display, XK_Num_Lock);
+ 
+-        // Simulate a key press
+-        xe.xkey.type = KeyPress;
+-        XSendEvent(info.info.x11.display, info.info.x11.window, TRUE,
+-            KeyPressMask, &xe);
++            // Simulate a key press
++            xe.xkey.type = KeyPress;
++            XSendEvent(info.info.x11.display, info.info.x11.window, TRUE,
++                KeyPressMask, &xe);
+ 
+-        // Simulate a key release
+-        xe.xkey.type = KeyRelease;
+-        XSendEvent(info.info.x11.display, info.info.x11.window, TRUE,
+-            KeyPressMask, &xe);
++            // Simulate a key release
++            xe.xkey.type = KeyRelease;
++            XSendEvent(info.info.x11.display, info.info.x11.window, TRUE,
++                KeyPressMask, &xe);
++        }
+ #endif
+         target |= KMOD_NUM;
+     }

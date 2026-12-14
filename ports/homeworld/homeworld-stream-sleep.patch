@@ -1,0 +1,16 @@
+diff --git a/src/SDL/soundlow.h b/src/SDL/soundlow.h
+index 6e31fa4a..b0905d9d 100644
+--- a/src/SDL/soundlow.h
++++ b/src/SDL/soundlow.h
+@@ -78,7 +78,10 @@
+ 
+ #define SOUND_STREAM_BUFFER_SIZE	(8 * 1024)		// this seems to be some magic number, acts poorly if increased to 16
+ #define SOUND_STREAM_DSBUFFER_SIZE	(SOUND_STREAM_BUFFER_SIZE * 2)
+-#define SOUND_STREAM_SLEEP			0L
++// How long the stream thread sleeps between passes (ms). 0 made it spin, yielding but never
++// sleeping: about a fifth of a core on the MiSTer for nothing. A stream block (4 KB, half of
++// SOUND_STREAM_BUFFER_SIZE) lasts at least 23 ms even as raw 44.1 kHz stereo, so 5 ms is safe.
++#define SOUND_STREAM_SLEEP			5L
+ 
+ #define SOUND_STREAM_FREE		0
+ #define SOUND_STREAM_INUSE		1

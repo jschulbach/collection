@@ -257,6 +257,15 @@ static const rule DUKE[] = {
     R("", "duke3d.grp", "", 1, 2, PAK_ANY, NULL, NULL),
     R("", "duke.rts", "", 0, 2, PAK_ANY, "duke3d.grp", NULL),
 };
+/* Homeworld (Gardens of Kadesh): the English game's four files at version 1.05, as they are in its
+ * installed folder (the CD's setup, patched); under their own names (the game corrects the case). The
+ * speech and the music are not needed to play, and go only beside Homeworld.big */
+static const rule HOMEWORLD[] = {
+    R("", "homeworld.big", "", 1, 0, PAK_ANY, NULL, NULL),
+    R("", "update.big", "", 1, 0, PAK_ANY, "homeworld.big", NULL),
+    R("", "hw_comp.vce", "", 0, 0, PAK_ANY, "homeworld.big", NULL),
+    R("", "hw_music.wxd", "", 0, 0, PAK_ANY, "homeworld.big", NULL),
+};
 /* Tyrian: the folder that holds tyrian1.lvl, whole: the freeware's tyrian21 or Tyrian 2000's */
 static const rule TY[] = {
     R("", "tyrian1.lvl", "", 1, 0, PAK_ANY, NULL, NULL),
@@ -327,6 +336,9 @@ static const game_rules GAMES[] = {
       "ikaruga.zip, both.", "gdl-0010.chd and ikaruga.zip"),
     GS("openlara", TR, GOG_TR, "Tomb Raider (1996) is on GOG and Steam (Tomb Raider I).",
       "GAME.GOG and GAME.DAT (the CD image, plus 02.mp3 to 10.mp3 for the music), or the CD's DATA and FMV folders"),
+    G("homeworld", HOMEWORLD, 0, "Homeworld needs the original game's files from its installed folder, patched to "
+      "version 1.05 (English). The classic version in the Homeworld Remastered Collection (GOG, Steam) is not tested.",
+      "Homeworld.big and Update.big (and HW_Comp.vce for speech, HW_Music.wxd for music)"),
     G("tyrian", TY, 0, "Tyrian 2.1 is freeware: Get the game downloads it. Tyrian 2000 (GOG) works too.",
       "the folder with tyrian1.lvl (the freeware's tyrian21, or Tyrian 2000's)"),
 #ifdef PND_OVERLAY
@@ -1444,7 +1456,7 @@ int install_size_mb(const char *game_id)
         { "groundzero", 220 }, { "q3", 480 }, { "teamarena", 340 }, { "openlara", INST_OPENLARA_PC_MB },
         { "duke3d", 50 }, { "doom", 20 }, { "doom2", 20 }, { "plutonia", 25 },
         { "tnt", 25 }, { "hexen", 25 }, { "deathkings", 10 }, { "heretic", 20 }, { "cavestory", 6 }, { "tyrian", 12 },
-        { "abuse", 170 },
+        { "abuse", 170 }, { "homeworld", 230 },
 #ifdef PND_OVERLAY
 #include "overlay/install_sizes.inc"
 #endif

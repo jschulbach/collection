@@ -1,0 +1,95 @@
+diff --git a/src/SDL/glinc.h b/src/SDL/glinc.h
+index 6f5a59cb..27366041 100644
+--- a/src/SDL/glinc.h
++++ b/src/SDL/glinc.h
+@@ -230,7 +230,6 @@ extern PFNGLGENBUFFERSPROC glGenBuffers;
+ extern PFNGLBUFFERDATAPROC glBufferData;
+ extern PFNGLBUFFERSUBDATAPROC glBufferSubData;
+ extern PFNGLTEXSTORAGE2DPROC glTexStorage2D;
+-extern PFNGLGENERATEMIPMAPPROC glGenerateMipmap;
+ 
+ #endif
+ 
+diff --git a/src/SDL/render.c b/src/SDL/render.c
+index 45636da7..2438048b 100644
+--- a/src/SDL/render.c
++++ b/src/SDL/render.c
+@@ -157,7 +157,6 @@ PFNGLGENBUFFERSPROC glGenBuffers = 0;
+ PFNGLBUFFERDATAPROC glBufferData = 0;
+ PFNGLBUFFERSUBDATAPROC glBufferSubData = 0;
+ PFNGLTEXSTORAGE2DPROC glTexStorage2D = 0;
+-PFNGLGENERATEMIPMAPPROC glGenerateMipmap = 0;
+ #endif
+ #endif
+ 
+@@ -1036,7 +1035,6 @@ bool32 setupPixelFormat()
+     glBufferData = SDL_GL_GetProcAddress("glBufferData");
+     glBufferSubData = SDL_GL_GetProcAddress("glBufferSubData");
+     glTexStorage2D = SDL_GL_GetProcAddress("glTexStorage2D");
+-    glGenerateMipmap = SDL_GL_GetProcAddress("glGenerateMipmap");
+ #if defined(__GNUC__) || defined(__clang__)
+ #pragma GCC diagnostic pop
+ #endif
+diff --git a/src/SDL/texreg.c b/src/SDL/texreg.c
+index d7561552..574e3873 100644
+--- a/src/SDL/texreg.c
++++ b/src/SDL/texreg.c
+@@ -1209,6 +1209,7 @@ udword trPalettedTextureCreate(ubyte *data, color *palette, sdword width, sdword
+     }
+ #endif //TR_ASPECT_CHECKING
+ 
++    glTexParameteri(GL_TEXTURE_2D, GL_GENERATE_MIPMAP, GL_TRUE); //GL 1.4: build mipmaps on upload
+     trCreateUnpalettedTexture((ubyte*)palette, data, width, height);
+ 
+     if (texLinearFiltering)
+@@ -1222,7 +1223,6 @@ udword trPalettedTextureCreate(ubyte *data, color *palette, sdword width, sdword
+         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+     }
+     glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAX_ANISOTROPY_EXT, 8);
+-    glGenerateMipmap(GL_TEXTURE_2D);
+     
+     if (tempData != NULL)
+     {
+@@ -1286,6 +1286,7 @@ udword trRGBTextureCreate(color *data, sdword width, sdword height, bool32 useAl
+     }
+ #endif //TR_ASPECT_CHECKING
+ 
++    glTexParameteri(GL_TEXTURE_2D, GL_GENERATE_MIPMAP, GL_TRUE); //GL 1.4: build mipmaps on upload
+     glTexImage2D(GL_TEXTURE_2D, 0, destType, width,       //create the GL texture object
+                      height, 0, GL_RGBA, GL_UNSIGNED_BYTE, data);
+ 
+@@ -1301,7 +1302,6 @@ udword trRGBTextureCreate(color *data, sdword width, sdword height, bool32 useAl
+         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+     }
+     glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAX_ANISOTROPY_EXT, 8);
+-    glGenerateMipmap(GL_TEXTURE_2D);
+     
+     if (tempData != NULL)
+     {
+@@ -1325,9 +1325,9 @@ void trRGBTextureUpdate(udword handle, color *data, sdword width, sdword height)
+     glBindTexture(GL_TEXTURE_2D, handle);                   //bind texture for modification
+     primErrorMessagePrint();
+ 
++    glTexParameteri(GL_TEXTURE_2D, GL_GENERATE_MIPMAP, GL_TRUE); //GL 1.4: build mipmaps on upload
+     glTexImage2D(GL_TEXTURE_2D, 0, TR_RGBType, width,       //create the GL texture object
+                  height, 0, GL_RGBA, GL_UNSIGNED_BYTE, data);
+-    glGenerateMipmap(GL_TEXTURE_2D);
+ }
+ /*-----------------------------------------------------------------------------
+     Name        : trRGBTextureDelete
+@@ -3774,6 +3774,7 @@ void trNoPalTexImage(ubyte* data, ubyte* palette, sdword width, sdword height)
+         dp[3] = palette[index + 3];
+     }
+ 
++    glTexParameteri(GL_TEXTURE_2D, GL_GENERATE_MIPMAP, GL_TRUE); //GL 1.4: build mipmaps on upload
+     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
+ 
+     if (texLinearFiltering)
+@@ -3787,7 +3788,6 @@ void trNoPalTexImage(ubyte* data, ubyte* palette, sdword width, sdword height)
+         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+     }
+     glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAX_ANISOTROPY_EXT, 8);
+-    glGenerateMipmap(GL_TEXTURE_2D);
+     
+     memFree(rgba);
+ 
