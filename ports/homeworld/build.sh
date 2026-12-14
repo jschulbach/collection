@@ -96,10 +96,11 @@ if [ \"\$(cat /w/homeworld-ffmpeg/.config 2> /dev/null)\" != \"$FFMPEG $FFMPEG_C
      make -j\$(nproc) > /w/homeworld-ffmpeg-make.log 2>&1 && make install > /dev/null)
     echo \"$FFMPEG $FFMPEG_CONFIG\" > /w/homeworld-ffmpeg/.config
 fi
-if [ -f /w/homeworld-build/build.ninja ]; then
-    python3 /w/$MESON/meson.py setup --reconfigure --cross-file /recipe/armhf.ini /w/homeworld-build /w/gardens-of-kadesh > /dev/null
-else
+# a new build folder when the cross file changed (a reconfigure keeps the options it had)
+if [ \"\$(cat /w/homeworld-build/.armhf.ini 2> /dev/null)\" != \"\$(sha256sum < /recipe/armhf.ini)\" ]; then
+    rm -rf /w/homeworld-build
     python3 /w/$MESON/meson.py setup --cross-file /recipe/armhf.ini /w/homeworld-build /w/gardens-of-kadesh
+    sha256sum < /recipe/armhf.ini > /w/homeworld-build/.armhf.ini
 fi
 python3 /w/$MESON/meson.py compile -C /w/homeworld-build homeworld
 arm-linux-gnueabihf-strip -o /w/homeworld-build/homeworld.stripped /w/homeworld-build/homeworld
