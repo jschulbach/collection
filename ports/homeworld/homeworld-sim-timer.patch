@@ -1,0 +1,75 @@
+diff --git a/src/Game/UnivUpdate.c b/src/Game/UnivUpdate.c
+index 7a42104d..f552da0e 100644
+--- a/src/Game/UnivUpdate.c
++++ b/src/Game/UnivUpdate.c
+@@ -9,6 +9,7 @@
+ #include "UnivUpdate.h"
+ 
+ #include <math.h>
++#include <SDL2/SDL.h>
+ 
+ #include "AIPlayer.h"
+ #include "AIShip.h"
+@@ -7268,7 +7269,21 @@ void univCheckRegrowResources(void)
+     Outputs     :
+     Return      : TRUE if done (game over)
+ ----------------------------------------------------------------------------*/
++static bool32 univUpdateWork(real32 phystimeelapsed);
++
++// the time spent in univUpdate, in SDL performance-counter ticks, for HW_PERF_LOG (render.c)
++Uint64 univUpdatePerfTicks = 0;
++
+ bool32 univUpdate(real32 phystimeelapsed)
++{
++    Uint64 start = SDL_GetPerformanceCounter();
++    bool32 done = univUpdateWork(phystimeelapsed);
++
++    univUpdatePerfTicks += SDL_GetPerformanceCounter() - start;
++    return done;
++}
++
++static bool32 univUpdateWork(real32 phystimeelapsed)
+ {
+ #ifdef _WIN32
+ #define TMP_SAVEDGAMES_PATH "SavedGames\\"
+diff --git a/src/SDL/render.c b/src/SDL/render.c
+index d497689a..7d111c95 100644
+--- a/src/SDL/render.c
++++ b/src/SDL/render.c
+@@ -4637,6 +4637,8 @@ void rndClear(void)
+     Outputs     :
+     Return      :
+ ----------------------------------------------------------------------------*/
++extern Uint64 univUpdatePerfTicks;     // UnivUpdate.c: the time in univUpdate
++
+ static void rndPerfLogFrame(void)
+ {
+     static sdword interval = -1;    // seconds; 0: off
+@@ -4664,6 +4666,7 @@ static void rndPerfLogFrame(void)
+     {
+         start = last = now;
+         startUpdates = universe.univUpdateCounter;
++        univUpdatePerfTicks = 0;
+         return;
+     }
+     frames++;
+@@ -4681,15 +4684,17 @@ static void rndPerfLogFrame(void)
+     {
+         double secs = (double)(now - start) / (double)freq;
+         printf("perf: %.1f fps, avg %.1f ms, worst %.1f ms, %u over 20 ms; "
+-               "ships %u, bullets %u, missiles %u, effects %u; %.1f updates/s\n",
++               "ships %u, bullets %u, missiles %u, effects %u; %.1f updates/s, sim %.1f ms/s\n",
+                frames / secs, 1000.0 * secs / frames, 1000.0 * (double)worst / (double)freq, slow,
+                universe.ShipList.num, universe.BulletList.num, universe.MissileList.num,
+-               universe.effectList.num, (universe.univUpdateCounter - startUpdates) / secs);
++               universe.effectList.num, (universe.univUpdateCounter - startUpdates) / secs,
++               1000.0 * (double)univUpdatePerfTicks / (double)freq / secs);
+         fflush(stdout);
+         start = now;
+         frames = slow = 0;
+         worst = 0;
+         startUpdates = universe.univUpdateCounter;
++        univUpdatePerfTicks = 0;
+     }
+ }
+ 

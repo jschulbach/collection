@@ -33,7 +33,9 @@ Collection's classic game) are not tested.
   fit), 960 x 600 for 16:10, else the largest of the 4:3 sizes 640 x 480, 800 x 600 and 1024 x 768 that
   fits. The 3D view widens with the screen; the menus stay 640 x 480, centred. The game's video menu
   offers all six for one session.
-- The game runs with `/vanilla`, the original's 16 simulation updates a second.
+- The game world updates 64 times a second (the engine's default), so ships move smoothly between
+  frames. `HW_VANILLA=1` brings back the original's 16 (`/vanilla`, with its gun aiming): about a third
+  of the simulation's time, for 800 MHz or the largest battles.
 - Settings, saved games and screenshots: `settings/` in the game's data folder.
 - The cutscenes: the animatics between the missions play from `Movies/`, through FFmpeg (the package's
   `lib/`). The Sierra and Relic intros at the start are off as in the game's own setting (`PlayIntros` in
@@ -44,8 +46,21 @@ Collection's classic game) are not tested.
 
 On a DE10-Nano at 1000 MHz, 640 x 480, with the patches: 60 frames a second in a battle of up to 67
 ships, the driver's time a frame 13.8 ms over the session. Before the ship-arrays patch the same board
-held 49 with 50 to 75 ships; larger battles, and 800 MHz since that patch, are not measured. The
-800 x 600 and 1024 x 768 sizes slow the first mission's scripted opening to about 30.
+held 49 with 50 to 75 ships. The 800 x 600 and 1024 x 768 sizes slow the first mission's scripted
+opening to about 30.
+
+The update rate, at 1000 MHz and 848 x 480 in a skirmish (`HW_PERF_LOG=5`; the slowest tenth of the
+5-second intervals, frames over 20 ms per interval, the simulation's milliseconds a second):
+
+| Ships | 16 updates/s (`/vanilla`) | 64 updates/s (default) |
+|---|---|---|
+| 1 to 49 | 60 fps, under 1, 13 to 14 ms | 60 fps, under 1, 43 to 54 ms |
+| 50 to 74 | 60 fps, 1, 21 ms | 55 fps, 11, 79 ms |
+| 75 to 99 | 43 fps, 49, 28 ms (to 104 ships) | 58 fps, 8, 86 ms (to 80 ships only) |
+| 100 and more | 31 fps, 72, 45 ms | not measured |
+
+Above about 75 ships the drawing limits the frame rate in both; the faster updates add about 1 ms a
+frame at 50 to 74 ships. 800 MHz is not measured with them.
 
 ## The folder
 

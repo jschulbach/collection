@@ -1,8 +1,8 @@
 #!/bin/sh
 # Homeworld (Gardens of Kadesh) on the Pinedra GPU (the Pinedra core loaded). Arguments go to the game,
-# after the port's own (/vanilla: the original 16 simulation updates a second; /window: on the Pinedra
-# GPU a window is the screen). The game data (Homeworld.big, Update.big, HW_Comp.vce, HW_Music.wxd: the
-# English game, patched to 1.05) lie in the game's data folder (settings.sh's pnd_data,
+# after the port's own (/window: on the Pinedra GPU a window is the screen; /vanilla with HW_VANILLA=1:
+# the original 16 simulation updates a second). The game data (Homeworld.big, Update.big,
+# HW_Comp.vce, HW_Music.wxd: the English game, patched to 1.05) lie in the game's data folder (settings.sh's pnd_data,
 # /media/fat/games/pinedra/homeworld unless Pinedra Collection moved it); the game keeps its settings,
 # saved games and screenshots in settings/ there.
 cd "$(dirname "$0")"
@@ -33,4 +33,9 @@ elif [ "$w" -ge 1024 ] && [ "$h" -ge 768 ]; then size=/1024
 elif [ "$w" -ge 800 ] && [ "$h" -ge 600 ]; then size=/800
 else size=/640
 fi
-exec "$PKG/homeworld" /vanilla /window $size /settingspath "$D/settings" "$@"
+# the game world: the engine's 64 updates a second, ships moving smoothly between frames (about 3.5 times
+# the simulation's time of the original 16, measured at 1000 MHz); HW_VANILLA=1: the original 16
+# (/vanilla, also the original gun aiming), for a slower processor clock or the largest battles
+vanilla=
+[ "${HW_VANILLA:-0}" = 1 ] && vanilla=/vanilla
+exec "$PKG/homeworld" $vanilla /window $size /settingspath "$D/settings" "$@"
