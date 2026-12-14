@@ -1,0 +1,66 @@
+diff --git a/src/SDL/main.c b/src/SDL/main.c
+index 8b95be58..864c99d3 100644
+--- a/src/SDL/main.c
++++ b/src/SDL/main.c
+@@ -532,6 +532,30 @@ bool32 EnableHiRes(char *string)
+     return TRUE;
+ }
+ 
++bool32 EnableWideRes(char *string)
++{
++    selectedRES = TRUE;
++    mainWindowWidth  = 848;
++    mainWindowHeight = 480;
++    return TRUE;
++}
++
++bool32 EnableWideHiRes(char *string)
++{
++    selectedRES = TRUE;
++    mainWindowWidth  = 960;
++    mainWindowHeight = 540;
++    return TRUE;
++}
++
++bool32 EnableWide10Res(char *string)
++{
++    selectedRES = TRUE;
++    mainWindowWidth  = 960;
++    mainWindowHeight = 600;
++    return TRUE;
++}
++
+ bool32 EnableMegaRes(char *string)
+ {
+     selectedRES = TRUE;
+@@ -698,6 +722,9 @@ commandoption commandOptions[] =
+     entryFnHidden("/minny",           EnableMiniRes,                      " - run at 320x240 resolution."),
+     entryFn("/640",                 EnableLoRes,                        " - run at 640x480 resolution (default)."),
+     entryFn("/800",                 EnableHiRes,                        " - run at 800x600 resolution."),
++    entryFn("/848x480",             EnableWideRes,                      " - run at 848x480 resolution (16:9)."),
++    entryFn("/960x540",             EnableWideHiRes,                    " - run at 960x540 resolution (16:9)."),
++    entryFn("/960x600",             EnableWide10Res,                    " - run at 960x600 resolution (16:10)."),
+     entryFn("/1024",                EnableMegaRes,                      " - run at 1024x768 resolution."),
+     entryFn("/1280",                EnableUltraRes,                     " - run at 1280x1024 resolution."),
+     entryFn("/1600",                EnableInsaneRes,                    " - run at 1600x1200 resolution."),
+diff --git a/src/SDL/rinit.c b/src/SDL/rinit.c
+index 93e0d576..c695620d 100644
+--- a/src/SDL/rinit.c
++++ b/src/SDL/rinit.c
+@@ -448,12 +448,14 @@ bool32 rinEnumeratePrimary(rdevice* dev)
+     
+     // Pinedra (MiSTer FPGA GPU): the window is the GPU's framebuffer and the
+     // MiSTer's video scaler does the output scaling, so offer the classic 4:3
+-    // sizes that fit the reported desktop instead (run with /window).
++    // sizes, two 16:9 ones (848x480: 640x480's height; 960x540: half of
++    // 1080p) and a 16:10 one (960x600), that fit the reported desktop instead
++    // (run with /window).
+     {
+         const char* videoDriver = SDL_GetCurrentVideoDriver();
+         if (videoDriver != NULL && strcmp(videoDriver, "pinedra") == 0)
+         {
+-            static const int pinedraModes[][2] = { {640, 480}, {800, 600}, {1024, 768} };
++            static const int pinedraModes[][2] = { {640, 480}, {800, 600}, {1024, 768}, {848, 480}, {960, 540}, {960, 600} };
+             for (i = 0; i < (int)(sizeof(pinedraModes) / sizeof(pinedraModes[0])); i++)
+             {
+                 if (pinedraModes[i][0] <= mode.w && pinedraModes[i][1] <= mode.h)

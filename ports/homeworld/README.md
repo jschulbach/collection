@@ -28,8 +28,10 @@ Collection's classic game) are not tested.
   (F), L1 the sensors manager (Space), R1 Shift held (a move order up and down), the d-pad build, launch,
   research and dock (B, L, R, D), Select the tactical overlay (Caps Lock), Start the menu (Escape), L3
   the mothership (Home), R3 select all visible (E).
-- The size: Pinedra Collection's, the largest of the game's 640 x 480, 800 x 600 and 1024 x 768 that
-  fits; the game's video menu offers those three for one session.
+- The size follows the shape of Pinedra Collection's: 960 x 540 for 16:9 (848 x 480 if that does not
+  fit), 960 x 600 for 16:10, else the largest of the 4:3 sizes 640 x 480, 800 x 600 and 1024 x 768 that
+  fits. The 3D view widens with the screen; the menus stay 640 x 480, centred. The game's video menu
+  offers all six for one session.
 - The game runs with `/vanilla`, the original's 16 simulation updates a second.
 - Settings, saved games and screenshots: `settings/` in the game's data folder.
 - No cutscenes (the engine's movies need FFmpeg, not built).

@@ -19,6 +19,7 @@
 #   gamepad          an SDL game controller as the cursor, camera, clicks and hotkeys (HW_PAD=0 off)
 #   ship-arrays      ships drawn as vertex arrays, one glDrawArrays a material run (was 5 calls a vertex)
 #   loading-screen   the loading screen drawn whole every frame (it went black in places otherwise)
+#   widescreen       848 x 480 and 960 x 540 (16:9) and 960 x 600 (16:10) as well, /848x480 /960x540 /960x600
 #
 # Out: WORKDIR/homeworld-mister/ with run.sh, VERSION, homeworld and the upstream's licence files. The
 # game data (Homeworld.big, Update.big, HW_Comp.vce, HW_Music.wxd: the English game, patched to 1.05)
@@ -33,7 +34,7 @@ GOK_PIN=0b843e9a64b59d294063b809e218948ebd71cb66
 MESON=meson-1.11.2 MESON_SHA256=698feae069cef3ecd4d7aaf281d7df359bdfcf555a9a1564383d3b913fa8a736
 NINJA=ninja-1.12.1 NINJA_SHA256=821bdff48a3f683bc4bb3b6f0b5fe7b2d647cf65d52aeb63328c91a6c6df285a
 PATCHES="gl14-mipmaps x11-optional kas2c-cross particles-fbo pinedra-modes perf-log stream-sleep gamepad
-         ship-arrays loading-screen"
+         ship-arrays loading-screen widescreen"
 
 # the build tools, their sources checked
 get() {     # get FILE URL SHA256

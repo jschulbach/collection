@@ -19,10 +19,16 @@ mkdir -p "$D/settings"
 # the desktop SDL reports: the largest picture the core shows (the video menu offers the game's sizes
 # that fit in it: 640 x 480, 800 x 600, 1024 x 768)
 export PND_MODE=1920x1080
-# the size: Pinedra Collection's at every start, the largest of the game's three that fits in it
-# (640 x 480 without); the game's own video menu changes it for one session
+# the size: Pinedra Collection's at every start, the largest of the game's sizes of its shape that fits
+# in it: 16:10 (960 x 600) for one wider than 4:3 and narrower than 1.69:1, 16:9 (960 x 540, 848 x 480)
+# for a wider one, else 4:3 (1024 x 768, 800 x 600, 640 x 480; 640 x 480 without, and for a 16:10 size
+# under 960 x 600); the game's own video menu changes it for one session
 w=${pnd_w:-640} h=${pnd_h:-480}
-if [ "$w" -ge 1024 ] && [ "$h" -ge 768 ]; then size=/1024
+if [ $((w * 3)) -gt $((h * 4)) ] && [ $((w * 100)) -lt $((h * 169)) ]; then
+    if [ "$w" -ge 960 ] && [ "$h" -ge 600 ]; then size=/960x600; else size=/640; fi
+elif [ $((w * 3)) -gt $((h * 4)) ]; then
+    if [ "$w" -ge 960 ] && [ "$h" -ge 540 ]; then size=/960x540; else size=/848x480; fi
+elif [ "$w" -ge 1024 ] && [ "$h" -ge 768 ]; then size=/1024
 elif [ "$w" -ge 800 ] && [ "$h" -ge 600 ]; then size=/800
 else size=/640
 fi
