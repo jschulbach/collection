@@ -1,0 +1,59 @@
+diff --git a/src/SDL/main.c b/src/SDL/main.c
+index 864c99d3..d7582b60 100644
+--- a/src/SDL/main.c
++++ b/src/SDL/main.c
+@@ -2215,6 +2215,19 @@ int main (int argc, char* argv[])
+     // set audio resampling to highest quality
+     SDL_SetHint(SDL_HINT_AUDIO_RESAMPLING_MODE, "3");
+ 
++    // /settingspath before the options are read: utyOptionsFileWrite writes them there, so read them
++    // from there too (the rest of the command line is processed after, and wins as before)
++    {
++        int arg;
++        for (arg = 1; arg + 1 < argc; arg++)
++        {
++            if (strcasecmp(argv[arg], "/settingspath") == 0)
++            {
++                fileUserSettingsPathSet(argv[arg + 1]);
++            }
++        }
++    }
++
+     //load in options from the options file
+     utyOptionsFileRead();
+ 
+diff --git a/src/SDL/utility.c b/src/SDL/utility.c
+index 9725650e..942ee445 100644
+--- a/src/SDL/utility.c
++++ b/src/SDL/utility.c
+@@ -881,16 +881,25 @@ void utyOptionsFileRead(void)
+ #endif
+     char ch_buf[PATH_MAX];
+ 
+-    if (home_dir)
++    if (fileUserSettingsPath[0] != '\0')
+     {
+-        strcpy(ch_buf, home_dir);
+-        strcat(ch_buf, "/" CONFIGDIR "/");
++        // /settingspath: where utyOptionsFileWrite writes them
++        strcpy(ch_buf, filePathPrepend(UTY_CONFIG_FILENAME, FF_UserSettingsPath));
++        scriptSetFileSystem("", ch_buf, utyOptionsList);
+     }
+     else
+     {
+-        ch_buf[0] = '\0';
++        if (home_dir)
++        {
++            strcpy(ch_buf, home_dir);
++            strcat(ch_buf, "/" CONFIGDIR "/");
++        }
++        else
++        {
++            ch_buf[0] = '\0';
++        }
++        scriptSetFileSystem(ch_buf, UTY_CONFIG_FILENAME, utyOptionsList);
+     }
+-    scriptSetFileSystem(ch_buf, UTY_CONFIG_FILENAME, utyOptionsList);
+ 
+     //call any functions that need to acknowledge a change due to loading
+     cameraSensitivitySet(opMouseSens);

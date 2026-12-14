@@ -38,8 +38,8 @@ Collection's classic game) are not tested.
   of the simulation's time, for 800 MHz or the largest battles.
 - Settings, saved games and screenshots: `settings/` in the game's data folder.
 - The cutscenes: the animatics between the missions play from `Movies/`, through FFmpeg (the package's
-  `lib/`). The Sierra and Relic intros at the start are off as in the game's own setting (`PlayIntros` in
-  `settings/Homeworld.cfg`). On wide screens a few light scenes run under the subtitles: the picture is
+  `lib/`). The Sierra and Relic intros at the start are off, as the game ships: `PlayIntros 1` in
+  `settings/Homeworld.cfg` (with the game closed: it writes the file when it quits) turns them on. On wide screens a few light scenes run under the subtitles: the picture is
   kept as large as the screen allows.
 
 ## Measured

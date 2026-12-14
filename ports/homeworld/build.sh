@@ -25,6 +25,8 @@
 #   loading-screen   the loading screen drawn whole every frame (it went black in places otherwise)
 #   widescreen       848 x 480 and 960 x 540 (16:9) and 960 x 600 (16:10) as well, /848x480 /960x540 /960x600
 #   sim-timer        the world update's time in the HW_PERF_LOG line ("sim X ms/s")
+#   settings-path    Homeworld.cfg read from /settingspath, where it is written (it was read from $HOME,
+#                    so the options went back to the defaults at every start)
 #
 # Out: WORKDIR/homeworld-mister/ with run.sh, VERSION, homeworld, lib/ (FFmpeg's four libraries under
 # their sonames), the upstream's licence files and FFmpeg's (its LGPL text and how it was built). The game
@@ -49,7 +51,7 @@ FFMPEG_CONFIG="--prefix=/w/homeworld-ffmpeg --enable-cross-compile --cross-prefi
 FFMPEG_CONFIG=$(echo $FFMPEG_CONFIG)     # one line, for the container's script
 PATCHES="gl14-mipmaps x11-optional kas2c-cross particles-fbo pinedra-modes perf-log stream-sleep gamepad
          ship-arrays loading-screen widescreen
-         sim-timer"
+         sim-timer settings-path"
 
 # the build tools, their sources checked
 get() {     # get FILE URL SHA256
