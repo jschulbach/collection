@@ -24,6 +24,7 @@ folder. The patches are changes to those projects and are under the same licence
 | GLExcess | GLExcess 1.0, with freeglut 2.8.1's shapes | glexcess.com | GPL 2; freeglut: X11 licence |
 | Voodoo Lights | Sérgio Duarte's screensaver of 1997, its sources as released | discmaster.textfiles.com (the CD "The Best of Down Under Games") | as stated there |
 | Homeworld | Gardens of Kadesh, the HomeworldSDL fork of Relic's source | gitlab.com/gardens-of-kadesh/gardens-of-kadesh | Relic End-User License Agreement (non-commercial use only), MIT on top for contributed code |
+| Homeworld's cutscenes | FFmpeg 7.1.1 (Bink's demuxer and decoders, libswscale; shared libraries in the package's lib/) | ffmpeg.org | LGPL 2.1 or later |
 | The music player's visualizer | projectM 2.2.1 and its presets | github.com/projectM-visualizer/projectm | LGPL 2.1 (the presets come with projectM; their individual authors' terms are not all stated) |
 
 The engines link against the Pinedra driver's OpenGL library (`libGL.so.1`), the platform's system

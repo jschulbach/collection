@@ -8,7 +8,11 @@
 # The engine is Gardens of Kadesh at commit 0b843e9a (2026-11-26), from gitlab.com, under Relic's
 # source licence (REULA, non-commercial) with MIT on top for contributed code. It builds with meson, which
 # the container has not: meson's source release and ninja, built from its source in the container, both
-# pinned by SHA-256 and kept in WORKDIR. Without movies (FFmpeg) and X11. The patches, one concern each:
+# pinned by SHA-256 and kept in WORKDIR. Without X11. The cutscenes (the CD's Bink videos) play through
+# FFmpeg 7.1.1, built here from its source release (pinned by SHA-256) as shared libraries under the LGPL
+# 2.1 or later, with only Bink's demuxer and decoders, the file protocol and libswscale; they go into the
+# package's lib/ (run.sh puts it first on the library path), where a player can replace them. The
+# patches, one concern each:
 #   gl14-mipmaps     mipmaps with GL 1.4's GL_GENERATE_MIPMAP (the driver has no glGenerateMipmap)
 #   x11-optional     X11 an option (off here), its lock-key events only on an X11 window
 #   kas2c-cross      the mission-script compiler, a tool of the build machine, takes only SDL's headers
@@ -21,9 +25,10 @@
 #   loading-screen   the loading screen drawn whole every frame (it went black in places otherwise)
 #   widescreen       848 x 480 and 960 x 540 (16:9) and 960 x 600 (16:10) as well, /848x480 /960x540 /960x600
 #
-# Out: WORKDIR/homeworld-mister/ with run.sh, VERSION, homeworld and the upstream's licence files. The
-# game data (Homeworld.big, Update.big, HW_Comp.vce, HW_Music.wxd: the English game, patched to 1.05)
-# go into its data folder on the device.
+# Out: WORKDIR/homeworld-mister/ with run.sh, VERSION, homeworld, lib/ (FFmpeg's four libraries under
+# their sonames), the upstream's licence files and FFmpeg's (its LGPL text and how it was built). The game
+# data (Homeworld.big, Update.big, HW_Comp.vce, HW_Music.wxd: the English game, patched to 1.05; Movies/,
+# the CD's Bink videos, for the cutscenes) go into its data folder on the device.
 set -e
 HERE=$(cd "$(dirname "$0")" && pwd)
 mkdir -p "$1"
@@ -33,6 +38,14 @@ W=$(cd "$1" && pwd)
 GOK_PIN=0b843e9a64b59d294063b809e218948ebd71cb66
 MESON=meson-1.11.2 MESON_SHA256=698feae069cef3ecd4d7aaf281d7df359bdfcf555a9a1564383d3b913fa8a736
 NINJA=ninja-1.12.1 NINJA_SHA256=821bdff48a3f683bc4bb3b6f0b5fe7b2d647cf65d52aeb63328c91a6c6df285a
+FFMPEG=ffmpeg-7.1.1 FFMPEG_SHA256=733984395e0dbbe5c046abda2dc49a5544e7e0e1e2366bba849222ae9e3a03b1
+FFMPEG_CONFIG="--prefix=/w/homeworld-ffmpeg --enable-cross-compile --cross-prefix=arm-linux-gnueabihf-
+    --arch=arm --cpu=cortex-a9 --target-os=linux --extra-cflags=-mfpu=neon --extra-cflags=-mfloat-abi=hard
+    --enable-shared --disable-static --disable-programs --disable-doc --disable-debug --disable-everything
+    --disable-avdevice --disable-avfilter --disable-swresample --disable-network --disable-autodetect
+    --enable-demuxer=bink --enable-decoder=bink,binkaudio_rdft,binkaudio_dct --enable-protocol=file
+    --enable-swscale"
+FFMPEG_CONFIG=$(echo $FFMPEG_CONFIG)     # one line, for the container's script
 PATCHES="gl14-mipmaps x11-optional kas2c-cross particles-fbo pinedra-modes perf-log stream-sleep gamepad
          ship-arrays loading-screen widescreen"
 
@@ -46,7 +59,9 @@ get() {     # get FILE URL SHA256
 }
 get "$MESON.tar.gz" "https://github.com/mesonbuild/meson/releases/download/${MESON#meson-}/$MESON.tar.gz" "$MESON_SHA256"
 get "$NINJA.tar.gz" "https://github.com/ninja-build/ninja/archive/refs/tags/v${NINJA#ninja-}.tar.gz" "$NINJA_SHA256"
+get "$FFMPEG.tar.xz" "https://ffmpeg.org/releases/$FFMPEG.tar.xz" "$FFMPEG_SHA256"
 [ -d "$W/$MESON" ] || tar xzf "$W/$MESON.tar.gz" -C "$W"
+[ -d "$W/$FFMPEG" ] || tar xJf "$W/$FFMPEG.tar.xz" -C "$W"
 [ -d "$W/$NINJA" ] || tar xzf "$W/$NINJA.tar.gz" -C "$W"
 
 # the engine at its pinned commit, with the patches
@@ -74,8 +89,18 @@ EOF
 docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$W:/w" -v "$HERE:/recipe:ro" -w /w pinedra-arm bash -e -c "
 [ -x /w/$NINJA/ninja ] || (cd /w/$NINJA && python3 configure.py --bootstrap > /dev/null)
 export PATH=/w/$NINJA:\$PATH
-[ -f /w/homeworld-build/build.ninja ] ||
+if [ \"\$(cat /w/homeworld-ffmpeg/.config 2> /dev/null)\" != \"$FFMPEG $FFMPEG_CONFIG\" ]; then
+    rm -rf /w/homeworld-ffmpeg
+    (cd /w/$FFMPEG && make distclean > /dev/null 2>&1 || true
+     ./configure $FFMPEG_CONFIG > /w/homeworld-ffmpeg-configure.log
+     make -j\$(nproc) > /w/homeworld-ffmpeg-make.log 2>&1 && make install > /dev/null)
+    echo \"$FFMPEG $FFMPEG_CONFIG\" > /w/homeworld-ffmpeg/.config
+fi
+if [ -f /w/homeworld-build/build.ninja ]; then
+    python3 /w/$MESON/meson.py setup --reconfigure --cross-file /recipe/armhf.ini /w/homeworld-build /w/gardens-of-kadesh > /dev/null
+else
     python3 /w/$MESON/meson.py setup --cross-file /recipe/armhf.ini /w/homeworld-build /w/gardens-of-kadesh
+fi
 python3 /w/$MESON/meson.py compile -C /w/homeworld-build homeworld
 arm-linux-gnueabihf-strip -o /w/homeworld-build/homeworld.stripped /w/homeworld-build/homeworld
 "
@@ -85,4 +110,13 @@ cp "$W/homeworld-build/homeworld.stripped" "$W/homeworld-mister/homeworld"
 cp "$HERE/run.sh" "$HERE/VERSION" "$W/homeworld-mister/"
 cp "$W/gardens-of-kadesh/COPYING.REULA" "$W/gardens-of-kadesh/COPYING.MIT" \
     "$W/gardens-of-kadesh/THIRD_PARTY_NOTICES.md" "$W/homeworld-mister/"
+# FFmpeg: the libraries as files under their sonames (FAT has no links), its licence, how it was built
+mkdir -p "$W/homeworld-mister/lib"
+for l in libavcodec.so.61 libavformat.so.61 libavutil.so.59 libswscale.so.8; do
+    cp "$(readlink -f "$W/homeworld-ffmpeg/lib/$l")" "$W/homeworld-mister/lib/$l"
+done
+cp "$W/$FFMPEG/COPYING.LGPLv2.1" "$W/homeworld-mister/lib/FFMPEG-COPYING.LGPLv2.1"
+{ echo "FFmpeg ${FFMPEG#ffmpeg-}, from https://ffmpeg.org/releases/$FFMPEG.tar.xz (SHA-256 $FFMPEG_SHA256),"
+  echo "LGPL 2.1 or later, built for the MiSTer by Pinedra Collection's ports/homeworld/build.sh with:"
+  echo "./configure $FFMPEG_CONFIG" | tr -s ' \n' ' '; echo; } > "$W/homeworld-mister/lib/FFMPEG-BUILD.txt"
 ls -la "$W/homeworld-mister"

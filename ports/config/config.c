@@ -213,7 +213,7 @@ static const game GAMES[] = {
     /* Relic's Homeworld (1999) through Gardens of Kadesh, the HomeworldSDL fork (ports/homeworld): the
      * English game's four files at version 1.05, the player's own; the game finds them in any case */
     { "homeworld", "Homeworld", "homeworld", "run", "homeworld", "Gardens of Kadesh",
-      { "Homeworld.big" }, { "Full game" }, "", "Homeworld.big, Update.big, HW_Comp.vce and HW_Music.wxd (1.05)",
+      { "Homeworld.big" }, { "Full game" }, "", "Homeworld.big, Update.big, HW_Comp.vce and HW_Music.wxd (1.05), Movies/",
       NULL, NULL },
 #ifdef PND_OVERLAY
 #include "overlay/config_games.inc"
@@ -7070,7 +7070,8 @@ static const struct { const char *id, *text; } DESCS[] = {
                    "researched on the way, crosses the galaxy back to its homeworld in sixteen missions, with "
                    "skirmishes against the computer. Gardens of Kadesh, the HomeworldSDL fork of Relic's released "
                    "source, plays it from your own copy of the game at version 1.05. The gamepad moves the cursor "
-                   "and the camera; a mouse and keyboard work too. No cutscenes." },
+                   "and the camera; a mouse and keyboard work too. The cutscenes between the missions play "
+                   "from the CD's MOVIES folder." },
     /* gibletto's ports (0.21.0) */
     { "mvc2", "Capcom's 2000 tag-team fighter for the NAOMI arcade board: 56 heroes from Marvel's comics and "
               "Capcom's games, three a side, with assists. gibletto's byte-matching decompilation, ported to the "

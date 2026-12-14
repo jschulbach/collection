@@ -7,7 +7,8 @@
 # saved games and screenshots in settings/ there.
 cd "$(dirname "$0")"
 PKG=$PWD
-export LD_LIBRARY_PATH=/media/fat/pinedra/lib
+# the package's lib/: FFmpeg's libraries for the cutscenes (LGPL, shared: replaceable)
+export LD_LIBRARY_PATH="$PKG/lib:/media/fat/pinedra/lib"
 [ -f /media/fat/pinedra/settings.sh ] && . /media/fat/pinedra/settings.sh "${PND_GAME:-homeworld}"
 D=${pnd_data:-$PWD}
 [ "${pnd_data_ok-1}" ] || exit 1

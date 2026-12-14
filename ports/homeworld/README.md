@@ -16,6 +16,7 @@ names in any case:
 | `Update.big` | the 1.05 patch's data |
 | `HW_Comp.vce` | speech |
 | `HW_Music.wxd` | music |
+| `Movies/` | the cutscenes: the CD's `MOVIES` folder, its 19 `.bik` files (not needed to play) |
 
 Tested with the Sold Out reissue's CD, installed on a PC and patched to 1.05; Gardens of Kadesh's
 documentation lists the files' checksums. Other releases (other languages, the Homeworld Remastered
@@ -34,7 +35,10 @@ Collection's classic game) are not tested.
   offers all six for one session.
 - The game runs with `/vanilla`, the original's 16 simulation updates a second.
 - Settings, saved games and screenshots: `settings/` in the game's data folder.
-- No cutscenes (the engine's movies need FFmpeg, not built).
+- The cutscenes: the animatics between the missions play from `Movies/`, through FFmpeg (the package's
+  `lib/`). The Sierra and Relic intros at the start are off as in the game's own setting (`PlayIntros` in
+  `settings/Homeworld.cfg`). On wide screens a few light scenes run under the subtitles: the picture is
+  kept as large as the screen allows.
 
 ## Measured
 
@@ -51,6 +55,11 @@ held 49 with 50 to 75 ships; larger battles, and 800 MHz since that patch, are n
 | `armhf.ini` | meson's cross file for the MiSTer's ARM and the runtime |
 | `homeworld-*.patch` | our changes to Gardens of Kadesh, one concern each (`build.sh` lists them), under its licence |
 | `run.sh` | the start script |
+
+The package's `lib/` holds FFmpeg 7.1.1's libavcodec, libavformat, libavutil and libswscale, built by
+`build.sh` from FFmpeg's source release with only what Bink needs, as shared libraries under the LGPL 2.1
+or later, with FFmpeg's licence text and the build's options (`FFMPEG-BUILD.txt`): a player may replace
+them with their own build.
 
 ## Licence
 
