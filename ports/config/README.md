@@ -108,7 +108,7 @@ all games and the installed ones.
 | `ui.c`, `ui.h` | The drawing: one vertex batch for shapes and text, DejaVu Sans rasterised at the window's pixel size by stb_truetype |
 | `scene.c`, `scene.h` | The 3D scene behind the menus: a grid floor, wireframe polyhedra in yellow and white lines, dust |
 | `install.c`, `install.h` | Install game files: the rules per game, GOG setup files, 7z archives, CD images, the downloads, the moving and unpacking in a thread of its own |
-| `art.c`, `art.h` | The games' pictures from their own files: Quake's PAK, Doom's WAD, Build's GRP, ZIP; PCX, LMP, Doom patches, Build ART tiles, JPEG, PNG, TGA, BMP (stb_image); kept as JPEG |
+| `art.c`, `art.h` | The games' pictures from their own files: Quake's PAK, Doom's WAD, Build's GRP, Relic's BIG (stored entries), ZIP; PCX, LMP, Doom patches, Build ART tiles, JPEG, PNG, TGA, BMP (stb_image); kept as JPEG |
 | `gamecfg.c`, `gamecfg.h` | A game's window size in the game's own configuration file, as each engine writes it |
 | `music.c`, `music.h` | The music player: where each game keeps its music, MUS as MIDI, playing through SDL2_mixer (opened with `dlopen`) |
 | `addons.c`, `addons.h` | The add-ons of the Doom-engine games: which WADs, folders and DeHackEd patches in `addons/` fit which game, read from the WAD's directory |
